@@ -1,0 +1,20 @@
+[package]
+name = "laractions-macros"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "The #[action] macro of the laractions crate."
+repository = "https://github.com/edulazaro/laractions-rust"
+readme = "README.md"
+keywords = ["laravel", "actions", "macros"]
+categories = ["web-programming"]
+include = ["src/**", "Cargo.toml", "README.md", "LICENSE.md"]
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
