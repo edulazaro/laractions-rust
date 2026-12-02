@@ -17,9 +17,31 @@ jobs:
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Tag $GITHUB_REF_NAME is not a version like 1.2.3"; exit 1; }
           sed -i "0,/^version = .*/s//version = \"$GITHUB_REF_NAME\"/" Cargo.toml
-          grep -m1 '^version' Cargo.toml
+          sed -i "0,/^version = .*/s//version = \"$GITHUB_REF_NAME\"/" macros/Cargo.toml
+          sed -i "s/^laractions-macros = { version = \"[^\"]*\"/laractions-macros = { version = \"$GITHUB_REF_NAME\"/" Cargo.toml
+          grep -m1 '^version' Cargo.toml macros/Cargo.toml
+          grep "^laractions-macros = { version = \"$GITHUB_REF_NAME\"" Cargo.toml
+      # laractions depends on the macros of its own version, so they go first. Cargo waits until
+      # crates.io serves them before it returns.
+      - name: Skip the crates crates.io already has
+        id: registry
+        run: |
+          missing=""
+          for crate in laractions-macros laractions; do
+            status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' -A "$GITHUB_REPOSITORY" "https://crates.io/api/v1/crates/$crate/$GITHUB_REF_NAME")
+            case "$status" in
+              200) echo "::notice::$crate $GITHUB_REF_NAME is already on crates.io, there is nothing to publish." ;;
+              404) missing="$missing $crate" ;;
+              *) echo "crates.io answered $status for $crate $GITHUB_REF_NAME"; exit 1 ;;
+            esac
+          done
+          echo "missing=${missing# }" >> "$GITHUB_OUTPUT"
       - uses: rust-lang/crates-io-auth-action@v1
+        if: steps.registry.outputs.missing
         id: auth
-      - run: cargo publish --no-verify --allow-dirty
+      - name: Publish
+        if: steps.registry.outputs.missing
+        run: for crate in $MISSING; do cargo publish -p "$crate" --no-verify --allow-dirty; done
         env:
+          MISSING: ${{ steps.registry.outputs.missing }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
